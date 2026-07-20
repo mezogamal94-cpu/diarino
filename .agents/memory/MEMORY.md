@@ -1,0 +1,1 @@
+- [Diartok app structure](diartok-structure.md) — full Egyptian real estate app; all screens built, no backend, AsyncStorage only.
