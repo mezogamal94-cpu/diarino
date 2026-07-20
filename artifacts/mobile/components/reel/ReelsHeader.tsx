@@ -1,7 +1,11 @@
-import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
-import Svg, { Path, Circle } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Pressable, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
+// ↔ reelsHeaderHtml() in app-viewer.html.
+// Deferred for now: the LIVE pill button (only shows when there are active
+// broadcasts) and the camera-switch button (only shown while broadcasting) —
+// both belong to the live-streaming pass, not the base reel feed.
 type Props = {
   onOpenFilter: () => void;
   onOpenNotifications: () => void;
@@ -10,57 +14,64 @@ type Props = {
 };
 
 export function ReelsHeader({ onOpenFilter, onOpenNotifications, onOpenAccountMenu, notifBadgeCount = 0 }: Props) {
-  const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === 'web' ? 67 : insets.top;
-
   return (
-    <View pointerEvents="box-none" style={[styles.container, { top: topPad }]}>
-      <Text style={styles.logo}>ديار توك</Text>
-      <View style={styles.spacer} />
-      <Pressable style={styles.btn} onPress={onOpenFilter} hitSlop={6}>
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-          <Path d="M4 6h16M7 12h10M10 18h4" />
-        </Svg>
-      </Pressable>
-      <Pressable style={styles.btn} onPress={onOpenNotifications} hitSlop={6}>
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-          <Path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
-          <Path d="M13.73 21a2 2 0 01-3.46 0" />
-        </Svg>
-        {notifBadgeCount > 0 && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{notifBadgeCount > 9 ? '9+' : notifBadgeCount}</Text>
+    <SafeAreaView style={styles.header} edges={["top"]}>
+      <View />
+      <View style={styles.rightGroup}>
+        <IconBtn onPress={onOpenFilter}>
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" color="white" strokeWidth={2}>
+            <Path d="M22 3H2l8 9.46V19l4 2v-8.54z" />
+          </Svg>
+        </IconBtn>
+        <IconBtn onPress={onOpenNotifications}>
+          <View>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
+              <Path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" />
+            </Svg>
+            {notifBadgeCount > 0 && <View style={styles.notifBadge} />}
           </View>
-        )}
-      </Pressable>
-      <Pressable style={styles.btn} onPress={onOpenAccountMenu} hitSlop={6}>
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-          <Path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-          <Circle cx={12} cy={7} r={4} />
-        </Svg>
-      </Pressable>
-    </View>
+        </IconBtn>
+        <IconBtn onPress={onOpenAccountMenu}>
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
+            <Path d="M4 6h16M4 12h16M4 18h16" />
+          </Svg>
+        </IconBtn>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function IconBtn({ children, onPress }: { children: React.ReactNode; onPress: () => void }) {
+  return (
+    <Pressable style={styles.iconBtn} onPress={onPress} hitSlop={6}>
+      {children}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'absolute', left: 0, right: 0,
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 14, paddingVertical: 10,
+  header: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
   },
-  logo: { color: 'white', fontWeight: '900', fontSize: 16 },
-  spacer: { flex: 1 },
-  btn: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center',
-    marginLeft: 8, position: 'relative',
+  rightGroup: { flexDirection: "row", gap: 8 },
+  notifBadge: {
+    position: "absolute", top: -1, right: -1, width: 9, height: 9, borderRadius: 4.5,
+    backgroundColor: "#ef4444", borderWidth: 2, borderColor: "rgba(0,0,0,0.35)",
   },
-  badge: {
-    position: 'absolute', top: -2, right: -2,
-    backgroundColor: '#ef4444', borderRadius: 999,
-    minWidth: 15, height: 15, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 2, borderWidth: 1.5, borderColor: 'rgba(0,0,0,0.5)',
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  badgeText: { color: 'white', fontSize: 8, fontWeight: '900' },
 });

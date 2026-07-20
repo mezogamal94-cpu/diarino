@@ -1,52 +1,90 @@
+// Field names match the mock `properties` array in app-viewer.html
+// (line ~1252) so later screens (search/details/account) can reuse this
+// without renaming. Fields unused by the reels feed are still included
+// since search/details will need them next.
+
 export type Seller = {
   id: string;
   name: string;
-  phone?: string;
-  whatsapp?: string;
-  avatar?: string;
-  verified?: boolean;
+  initial: string;
+  verified: boolean;
+  listings: number;
+  followers: number;
+  bio: string;
+  phone: string;
 };
+
+export type MediaItem = {
+  type: "video" | "image";
+  url: string;
+};
+
+export type Purpose = "sale" | "rent";
 
 export type Property = {
   id: string;
+  purpose: Purpose;
+  type: string; // شقة / فيلا / بنتهاوس / تاون هاوس / تجاري / إداري / طبي / أرض
   title: string;
   shortTitle?: string;
-  price: number;
-  type: string;
-  purpose: 'sale' | 'rent';
   province: string;
   location: string;
+  price: number;
   area: number;
-  rooms?: number;
-  baths?: number;
+  rooms: number;
+  baths: number;
+  reception: number;
+  features: string[];
   description: string;
+  likes: number;
+  saves: number;
+  views: number;
+  chats: number;
+  createdAt: number;
+  media: MediaItem[];
+  coverImage: string | null;
+  music: string | null;
+  likedByMe?: boolean;
   seller: Seller;
-  lat?: number;
-  lng?: number;
-  createdAt?: number;
-  pinned?: boolean;
 };
+
+export type ReelMode = "video" | "slideshow" | "none";
+
+// ↔ getReelMode() in app-viewer.html
+export function getReelMode(p: Property): ReelMode {
+  if (!p.media || p.media.length === 0) return "none";
+  const hasVideo = p.media.some((m) => m.type === "video");
+  const hasImage = p.media.some((m) => m.type === "image");
+  if (hasVideo) return "video";
+  if (hasImage) return "slideshow";
+  return "none";
+}
+
+// ↔ fmtPrice() in app-viewer.html
+export function fmtPrice(n: number): string {
+  return (n || 0).toLocaleString("en-US");
+}
+
+// ---- types used by other screens ----
 
 export type PropertyRequest = {
   id: string;
   type: string;
-  purpose: 'sale' | 'rent';
+  purpose: Purpose;
   province: string;
-  location: string;
-  priceMax?: number;
-  rooms?: string;
-  baths?: string;
-  area?: string;
+  location?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minArea?: number;
+  maxArea?: number;
+  rooms?: number;
   description: string;
-  requesterName: string;
-  offers?: number;
+  createdAt: number;
+  poster: {
+    id: string;
+    name: string;
+    initial: string;
+    verified: boolean;
+    phone: string;
+  };
 };
-
-export function fmtPrice(price: number): string {
-  if (price >= 1_000_000) {
-    const m = price / 1_000_000;
-    return (Number.isInteger(m) ? m.toString() : m.toFixed(1)) + ' م';
-  }
-  if (price >= 1_000) return Math.round(price / 1_000) + ' ك';
-  return price.toString();
-}

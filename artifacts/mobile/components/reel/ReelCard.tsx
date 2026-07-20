@@ -1,15 +1,23 @@
-import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
-import Svg, { Path, Circle, Rect } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Property, fmtPrice } from '@/lib/types';
-import { ReelBackground } from './ReelBackground';
+import { useEffect, useRef, useState } from "react";
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from "react-native";
+import { Image } from "expo-image";
+import { Video, ResizeMode, AVPlaybackStatus } from "expo-av";
+import Svg, { Path } from "react-native-svg";
+import { Property, getReelMode } from "../../lib/types";
+import { ReelBackground } from "./ReelBackground";
+import { ReelInfoOverlay } from "./ReelInfoOverlay";
+import { ReelActionRail } from "./ReelActionRail";
+import { ReelSeekBar } from "./ReelSeekBar";
+import { startReelMusic, stopReelMusic } from "../../lib/musicPlayer";
 
-const TAB_BAR_HEIGHT = 64;
+const TAB_BAR_HEIGHT = 64; // matches calc(100vh - 64px) in app-viewer.html
+const BASE_SLIDE_MS = 4000; // ↔ currentReelSpeed default in app-viewer.html
+const LONG_PRESS_MS = 500; // ↔ setTimeout(..., 500) in startLongPress()
 
 type Props = {
   property: Property;
   index: number;
-  isActive: boolean;
+  isActive: boolean; // this reel is the one currently in view (drives autoplay)
   isFollowing: boolean;
   isFavorite: boolean;
   onOpenDetails: () => void;
@@ -21,164 +29,184 @@ type Props = {
 };
 
 export function ReelCard({
-  property: p, index, isFollowing, isFavorite,
+  property, index, isActive, isFollowing, isFavorite,
   onOpenDetails, onOpenSearch, onOpenSeller, onToggleFollow, onToggleFavorite, onShare,
 }: Props) {
-  const { height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const cardHeight = height - TAB_BAR_HEIGHT;
+  const { height: windowHeight } = useWindowDimensions();
+  const reelHeight = windowHeight - TAB_BAR_HEIGHT;
+
+  const mode = getReelMode(property);
+  const videoRef = useRef<Video>(null);
+
+  // ↔ toggleReelPause() — tap top/bottom half of the reel to pause/resume.
+  const [paused, setPaused] = useState(false);
+  const [likedByMe, setLikedByMe] = useState(!!property.likedByMe);
+  const [likeCount, setLikeCount] = useState(property.likes);
+
+  // ↔ isLongPressing / currentReelSpeed — long-press anywhere (not on a
+  // button or the seek bar) doubles playback speed while held.
+  const [speed, setSpeed] = useState<1 | 2>(1);
+
+  // ---- video state ----
+  const [videoPosMs, setVideoPosMs] = useState(0);
+  const [videoDurMs, setVideoDurMs] = useState(0);
+  const video = mode === "video" ? property.media.find((m) => m.type === "video") : undefined;
+
+  useEffect(() => {
+    if (mode !== "video" || !videoRef.current) return;
+    videoRef.current.setStatusAsync({ shouldPlay: isActive && !paused, rate: speed, shouldCorrectPitch: true });
+  }, [isActive, paused, speed, mode]);
+
+  function onVideoStatus(status: AVPlaybackStatus) {
+    if (!status.isLoaded) return;
+    setVideoPosMs(status.positionMillis ?? 0);
+    setVideoDurMs(status.durationMillis ?? 0);
+  }
+
+  function seekVideo(pct: number) {
+    if (!videoRef.current || !videoDurMs) return;
+    videoRef.current.setPositionAsync(pct * videoDurMs);
+  }
+
+  // ---- slideshow state ↔ startSlideshow()/updateSlideshowSeek() ----
+  const images = mode === "slideshow" ? property.media.filter((m) => m.type === "image") : [];
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [slideElapsedMs, setSlideElapsedMs] = useState(0);
+  const slideTotalMs = images.length * BASE_SLIDE_MS;
+
+  useEffect(() => {
+    if (mode !== "slideshow" || images.length < 2 || !isActive || paused) return;
+    const tickMs = 100;
+    const interval = BASE_SLIDE_MS / speed;
+    const id = setInterval(() => {
+      setSlideElapsedMs((prev) => {
+        const next = (prev + tickMs * speed) % (interval * images.length);
+        setSlideIdx(Math.floor(next / interval) % images.length);
+        return next;
+      });
+    }, tickMs);
+    return () => clearInterval(id);
+  }, [mode, images.length, isActive, paused, speed]);
+
+  function seekSlideshow(pct: number) {
+    const total = BASE_SLIDE_MS * images.length;
+    const elapsed = pct * total;
+    setSlideElapsedMs(elapsed);
+    setSlideIdx(Math.min(images.length - 1, Math.floor(elapsed / BASE_SLIDE_MS)));
+  }
+
+  // ↔ maybePlayReelMusicFor() — only plays when there's no video (mode
+  // 'none' or 'slideshow') and the property has a `music` track set, and
+  // stops the moment this reel isn't the active/playing one.
+  useEffect(() => {
+    const shouldPlay = mode !== "video" && !!property.music && isActive && !paused;
+    if (shouldPlay) {
+      startReelMusic(property.id, property.music);
+    } else {
+      stopReelMusic();
+    }
+  }, [mode, property.music, property.id, isActive, paused]);
+
+  function togglePause() {
+    setPaused((v) => !v);
+  }
+
+  function toggleLike() {
+    setLikedByMe((v) => {
+      const next = !v;
+      setLikeCount((c) => c + (next ? 1 : -1));
+      return next;
+    });
+  }
 
   return (
-    <View style={[styles.card, { height: cardHeight }]}>
-      <ReelBackground index={index} type={p.type} />
-
-      {/* Gradient fade at bottom */}
-      <View style={styles.bottomFade} />
-
-      {/* Right-side action buttons */}
-      <View style={[styles.actions, { bottom: insets.bottom + 20 }]}>
-        <ActionBtn
-          icon={
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill={isFavorite ? '#FBBF24' : 'none'} stroke={isFavorite ? '#FBBF24' : 'white'} strokeWidth={2}>
-              <Path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" />
-            </Svg>
-          }
-          label={isFavorite ? 'محفوظ' : 'حفظ'}
-          onPress={onToggleFavorite}
+    <View style={{ height: reelHeight, backgroundColor: "#000" }}>
+      {mode === "video" && video ? (
+        <Video
+          ref={videoRef}
+          source={{ uri: video.url }}
+          style={StyleSheet.absoluteFill}
+          resizeMode={ResizeMode.CONTAIN}
+          isLooping
+          isMuted={!isActive}
+          onPlaybackStatusUpdate={onVideoStatus}
         />
-        <ActionBtn
-          icon={
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-              <Circle cx={18} cy={5} r={3} /><Circle cx={6} cy={12} r={3} /><Circle cx={18} cy={19} r={3} />
-              <Path d="M8.59 13.51l6.83 3.98M15.41 6.51L8.59 10.49" />
-            </Svg>
-          }
-          label="مشاركة"
-          onPress={onShare}
-        />
-        <ActionBtn
-          icon={
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-              <Circle cx={11} cy={11} r={7} /><Path d="M21 21l-4.3-4.3" />
-            </Svg>
-          }
-          label="بحث"
-          onPress={onOpenSearch}
-        />
-        <ActionBtn
-          icon={
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
-              <Rect x={3} y={3} width={7} height={7} rx={1} />
-              <Rect x={14} y={3} width={7} height={7} rx={1} />
-              <Rect x={3} y={14} width={7} height={7} rx={1} />
-              <Rect x={14} y={14} width={7} height={7} rx={1} />
-            </Svg>
-          }
-          label="تفاصيل"
-          onPress={onOpenDetails}
-        />
-      </View>
+      ) : mode === "slideshow" && images.length > 0 ? (
+        <Image source={{ uri: images[slideIdx].url }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : (
+        <ReelBackground index={index} type={property.type} />
+      )}
 
-      {/* Bottom info */}
-      <View style={[styles.info, { bottom: insets.bottom + 24 }]}>
-        {/* Seller row */}
-        <Pressable style={styles.sellerRow} onPress={onOpenSeller}>
-          <View style={styles.sellerAvatar}>
-            <Text style={styles.sellerAvatarText}>{p.seller.name.charAt(0)}</Text>
-          </View>
-          <Text style={styles.sellerName}>{p.seller.name}</Text>
-          {p.seller.verified && (
-            <View style={styles.verifiedBadge}>
-              <Text style={styles.verifiedText}>✓</Text>
-            </View>
-          )}
-          <Pressable
-            style={[styles.followBtn, isFollowing && styles.followBtnActive]}
-            onPress={onToggleFollow}
-          >
-            <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
-              {isFollowing ? 'يُتابَع' : '+ تابع'}
-            </Text>
-          </Pressable>
-        </Pressable>
-
-        {/* Price + purpose */}
-        <View style={styles.priceRow}>
-          <View style={[styles.purposeBadge, { backgroundColor: p.purpose === 'sale' ? '#22A652' : '#F4673F' }]}>
-            <Text style={styles.purposeText}>{p.purpose === 'sale' ? 'للبيع' : 'للإيجار'}</Text>
-          </View>
-          <Text style={styles.price}>{fmtPrice(p.price)} ج.م{p.purpose === 'rent' ? ' / شهر' : ''}</Text>
+      {/* ↔ .reel-pause-indicator */}
+      {paused && (
+        <View style={styles.pauseIndicator} pointerEvents="none">
+          <Svg width={40} height={40} viewBox="0 0 24 24" fill="white">
+            <Path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+          </Svg>
         </View>
+      )}
 
-        {/* Title */}
-        <Text style={styles.title} numberOfLines={2}>{p.title}</Text>
-
-        {/* Meta */}
-        <View style={styles.metaRow}>
-          <Text style={styles.metaItem}>📍 {p.province} · {p.location}</Text>
-          <Text style={styles.metaDot}>·</Text>
-          <Text style={styles.metaItem}>📐 {p.area} م²</Text>
-          {!!p.rooms && <>
-            <Text style={styles.metaDot}>·</Text>
-            <Text style={styles.metaItem}>🛏 {p.rooms}</Text>
-          </>}
+      {/* ↔ .long-press-indicator */}
+      {speed === 2 && (
+        <View style={styles.longPressIndicator} pointerEvents="none">
+          <Text style={styles.longPressText}>⚡ 2X</Text>
         </View>
-      </View>
+      )}
+
+      {/* ↔ .reel-tap-top / .reel-tap-bottom + startLongPress/endLongPress */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={togglePause}
+        onLongPress={() => setSpeed(2)}
+        delayLongPress={LONG_PRESS_MS}
+        onPressOut={() => setSpeed(1)}
+      />
+
+      <ReelInfoOverlay property={property} onOpenDetails={onOpenDetails} />
+
+      {mode === "video" && (
+        <ReelSeekBar
+          currentSec={videoPosMs / 1000}
+          durationSec={videoDurMs / 1000}
+          isPlaying={isActive && !paused}
+          onTogglePlay={togglePause}
+          onSeek={seekVideo}
+        />
+      )}
+      {mode === "slideshow" && images.length > 1 && (
+        <ReelSeekBar
+          currentSec={slideElapsedMs / 1000}
+          durationSec={slideTotalMs / 1000}
+          isPlaying={isActive && !paused}
+          onTogglePlay={togglePause}
+          onSeek={seekSlideshow}
+        />
+      )}
+
+      <ReelActionRail
+        seller={property.seller}
+        likes={likeCount}
+        liked={likedByMe}
+        saved={isFavorite}
+        following={isFollowing}
+        onOpenSearch={onOpenSearch}
+        onOpenSeller={onOpenSeller}
+        onToggleFollow={onToggleFollow}
+        onToggleLike={toggleLike}
+        onShare={onShare}
+        onToggleSave={onToggleFavorite}
+      />
     </View>
   );
 }
 
-function ActionBtn({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
-  return (
-    <Pressable style={styles.actionBtn} onPress={onPress}>
-      <View style={styles.actionIcon}>{icon}</View>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  card: { width: '100%', backgroundColor: '#000', overflow: 'hidden' },
-  bottomFade: {
-    position: 'absolute', bottom: 0, left: 0, right: 0, height: 280,
-    backgroundColor: 'transparent',
+  pauseIndicator: {
+    position: "absolute", top: "50%", left: "50%", marginTop: -20, marginLeft: -20, opacity: 0.85,
   },
-  actions: {
-    position: 'absolute', right: 12, gap: 18, alignItems: 'center',
+  longPressIndicator: {
+    position: "absolute", top: "50%", left: "50%", marginTop: -16, marginLeft: -34,
+    backgroundColor: "rgba(0,0,0,0.7)", paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, zIndex: 50,
   },
-  actionBtn: { alignItems: 'center', gap: 4 },
-  actionIcon: {
-    width: 44, height: 44, borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center',
-  },
-  actionLabel: { color: 'white', fontSize: 10, fontWeight: '700' },
-  info: { position: 'absolute', left: 12, right: 70, gap: 6 },
-  sellerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sellerAvatar: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: '#22A652', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: 'white',
-  },
-  sellerAvatarText: { color: 'white', fontWeight: '900', fontSize: 13 },
-  sellerName: { color: 'white', fontWeight: '800', fontSize: 13, flex: 1 },
-  verifiedBadge: {
-    width: 16, height: 16, borderRadius: 8,
-    backgroundColor: '#22A652', alignItems: 'center', justifyContent: 'center',
-  },
-  verifiedText: { color: 'white', fontSize: 9, fontWeight: '900' },
-  followBtn: {
-    borderWidth: 1.5, borderColor: 'white', borderRadius: 20,
-    paddingVertical: 3, paddingHorizontal: 10,
-  },
-  followBtnActive: { backgroundColor: 'rgba(255,255,255,0.2)' },
-  followBtnText: { color: 'white', fontSize: 11, fontWeight: '800' },
-  followBtnTextActive: { color: 'rgba(255,255,255,0.7)' },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  purposeBadge: { borderRadius: 999, paddingVertical: 3, paddingHorizontal: 10 },
-  purposeText: { color: 'white', fontSize: 11, fontWeight: '900' },
-  price: { color: 'white', fontSize: 18, fontWeight: '900' },
-  title: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '700', lineHeight: 20 },
-  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
-  metaItem: { color: 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '600' },
-  metaDot: { color: 'rgba(255,255,255,0.4)', fontSize: 11 },
+  longPressText: { color: "white", fontSize: 12, fontWeight: "900" },
 });

@@ -1,16 +1,16 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { router } from 'expo-router';
-import { View, FlatList, StyleSheet, ViewToken, useWindowDimensions, Share, Linking } from 'react-native';
-import { properties as initialProperties } from '@/data/mock-properties';
-import { Property, fmtPrice } from '@/lib/types';
-import { ReelCard } from '@/components/reel/ReelCard';
-import { ReelsHeader } from '@/components/reel/ReelsHeader';
-import { ReelFilterModal, ReelFilter } from '@/components/reel/ReelFilterModal';
-import { AccountDropdown } from '@/components/account/AccountDropdown';
-import { NotificationsDropdown } from '@/components/notifications/NotificationsDropdown';
-import { useNotifications } from '@/lib/hooks/useNotifications';
-import { useFavorites } from '@/lib/hooks/useFavorites';
-import { supabase } from '@/lib/supabase';
+import { useCallback, useMemo, useRef, useState } from "react";
+import { router } from "expo-router";
+import { View, FlatList, StyleSheet, ViewToken, useWindowDimensions, Share, Linking } from "react-native";
+import { properties as initialProperties } from "../../data/mock-properties";
+import { Property, fmtPrice } from "../../lib/types";
+import { ReelCard } from "../../components/reel/ReelCard";
+import { ReelsHeader } from "../../components/reel/ReelsHeader";
+import { ReelFilterModal, ReelFilter } from "../../components/reel/ReelFilterModal";
+import { AccountDropdown } from "../../components/account/AccountDropdown";
+import { NotificationsDropdown } from "../../components/notifications/NotificationsDropdown";
+import { useNotifications } from "../../lib/hooks/useNotifications";
+import { useFavorites } from "../../lib/hooks/useFavorites";
+import { supabase } from "../../lib/supabase";
 
 const TAB_BAR_HEIGHT = 64;
 
@@ -20,8 +20,10 @@ export default function ReelsScreen() {
 
   const [properties] = useState<Property[]>(initialProperties);
   const [activeIndex, setActiveIndex] = useState(0);
+
   const [followedSellers, setFollowedSellers] = useState<Set<string>>(new Set());
   const { favoriteProperties, toggleFavoriteProperty, totalCount: favoritesTotalCount } = useFavorites();
+
   const [filter, setFilter] = useState<ReelFilter>({ provinces: [], regions: [] });
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [accountMenuVisible, setAccountMenuVisible] = useState(false);
@@ -67,7 +69,7 @@ export default function ReelsScreen() {
             isFollowing={followedSellers.has(item.seller.id)}
             isFavorite={favoriteProperties.has(item.id)}
             onOpenDetails={() => router.push(`/property/${item.id}`)}
-            onOpenSearch={() => router.push('/(tabs)/search')}
+            onOpenSearch={() => router.push("/(tabs)/search")}
             onOpenSeller={() => router.push(`/seller/${item.seller.id}`)}
             onToggleFollow={() => toggleFollow(item.seller.id)}
             onToggleFavorite={() => toggleFavoriteProperty(item.id)}
@@ -106,11 +108,16 @@ export default function ReelsScreen() {
         onClose={() => setAccountMenuVisible(false)}
         notificationsOn={notificationsOn}
         favoritesCount={favoritesTotalCount}
-        onOpenFavorites={() => router.push({ pathname: '/(tabs)/account', params: { tab: 'favorites' } })}
-        onOpenMyAccount={() => router.push('/(tabs)/account')}
-        onContactUs={() => Linking.openURL('https://wa.me/201117107131')}
+        onOpenFavorites={() => router.push({ pathname: "/(tabs)/account", params: { tab: "favorites" } })}
+        onOpenMyAccount={() => router.push("/(tabs)/account")}
+        onContactUs={() => {
+          Linking.openURL("https://wa.me/201117107131");
+        }}
         onToggleNotifications={() => setNotificationsOn((v) => !v)}
-        onLogout={() => { supabase.auth.signOut(); router.replace('/'); }}
+        onLogout={() => {
+          supabase.auth.signOut();
+          router.replace("/");
+        }}
       />
 
       <NotificationsDropdown
@@ -129,10 +136,10 @@ export default function ReelsScreen() {
           setNotifMenuVisible(false);
           if (!item?.action) return;
           const a = item.action;
-          if (a.type === 'seller') router.push(`/seller/${a.id}`);
-          else if (a.type === 'property') router.push(`/property/${a.id}`);
-          else if (a.type === 'reel') router.push(`/property/${a.propertyId}`);
-          else if (a.type === 'chat') router.push(`/chat/${a.id}`);
+          if (a.type === "seller") router.push(`/seller/${a.id}`);
+          else if (a.type === "property") router.push(`/property/${a.id}`);
+          else if (a.type === "reel") router.push(`/property/${a.propertyId}`);
+          else if (a.type === "chat") router.push(`/chat/${a.id}`);
         }}
       />
     </View>
@@ -140,5 +147,5 @@ export default function ReelsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: "#000" },
 });
